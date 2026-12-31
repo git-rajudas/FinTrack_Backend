@@ -1,0 +1,24 @@
+# Dependencies (recreated via npm install)
+node_modules/
+
+# Environment variables & secrets (API keys, database passwords)
+.env
+.env.local
+.env.*.local
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
