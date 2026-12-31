@@ -1,0 +1,19 @@
+{
+    "name": "FinTrack — Personal Finance & Budget Tracker",
+    "short_name": "FinTrack",
+    "description": "Track your daily spends, monthly salary, budgets, and overspends right from your phone.",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "orientation": "portrait-primary",
+    "background_color": "#f8fafc",
+    "theme_color": "#059669",
+    "icons": [
+        {
+            "src": "/icon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any maskable"
+        }
+    ]
+}

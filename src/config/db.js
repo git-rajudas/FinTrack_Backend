@@ -84,6 +84,13 @@ async function initDatabase() {
         CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_category_budget
             ON monthly_budgets (user_id, category_id, budget_month)
             WHERE category_id IS NOT NULL;
+
+        -- Enable Row Level Security (blocks public PostgREST/anon access on Supabase
+        -- while your Node.js backend continues working via the database owner role)
+        ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE categories ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE transactions ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE monthly_budgets ENABLE ROW LEVEL SECURITY;
     `;
 
     await pool.query(schemaSQL);
