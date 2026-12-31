@@ -1,5 +1,9 @@
+const dns = require('dns');
 const { Pool } = require('pg');
 const env = require('./env');
+
+// Force IPv4 resolution first (fixes ENETUNREACH on IPv4-only hosts like Render)
+dns.setDefaultResultOrder('ipv4first');
 
 const pool = new Pool({
     connectionString: env.databaseUrl,
