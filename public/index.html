@@ -10,7 +10,7 @@
     <meta name="apple-mobile-web-app-title" content="FinTrack">
     <link rel="manifest" href="/manifest.json">
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
-    <link rel="apple-touch-icon" href="/icon.svg">
+    <link rel="apple-touch-icon" href="/icon-192.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -319,8 +319,8 @@
                             </div>
                         </div>
 
-                        <button type="submit"
-                            class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm transition">
+                        <button id="saveMonthlySettingsBtn" type="submit"
+                            class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm transition disabled:opacity-60">
                             Save Monthly Settings
                         </button>
                     </form>
@@ -332,8 +332,8 @@
                             <p class="text-xs text-slate-500 mt-0.5">Set monthly caps to catch category overspends</p>
                         </div>
                         <div id="categoryBudgetInputs" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
-                        <button type="submit"
-                            class="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-bold text-sm shadow-sm transition">
+                        <button id="saveCategoryLimitsBtn" type="submit"
+                            class="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-bold text-sm shadow-sm transition disabled:opacity-60">
                             Save Category Limits
                         </button>
                     </form>
@@ -426,8 +426,8 @@
                                     class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
                             </div>
                         </div>
-                        <button type="submit"
-                            class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition">
+                        <button id="saveProfileBtn" type="submit"
+                            class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition disabled:opacity-60">
                             Update Profile
                         </button>
                     </form>
@@ -523,8 +523,8 @@
                         class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
                 </div>
 
-                <button type="submit"
-                    class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-extrabold text-sm shadow-sm transition">
+                <button id="saveTxBtn" type="submit"
+                    class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-extrabold text-sm shadow-sm transition disabled:opacity-60">
                     Save Transaction
                 </button>
             </form>
@@ -575,7 +575,7 @@
                 <p id="authErrorMsg" class="hidden text-xs font-bold text-rose-600 bg-rose-50 px-3 py-2 rounded-xl"></p>
 
                 <button id="authSubmitBtn" type="submit"
-                    class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-sm transition">
+                    class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-sm transition disabled:opacity-60">
                     Log In
                 </button>
             </form>
@@ -665,6 +665,18 @@
 
         function getInitials(name = 'U') {
             return name.trim().split(/\s+/).map(p => p[0]).join('').slice(0, 2).toUpperCase() || 'U';
+        }
+
+        function setBtnLoading(btn, isLoading, loadingText = 'Saving...') {
+            if (!btn) return;
+            if (isLoading) {
+                btn.dataset.originalText = btn.textContent;
+                btn.textContent = loadingText;
+                btn.disabled = true;
+            } else {
+                btn.textContent = btn.dataset.originalText || btn.textContent;
+                btn.disabled = false;
+            }
         }
 
         let toastTimer = null;
@@ -837,7 +849,8 @@
             };
         }
 
-        // ================= DATA LOADING =================
+        // ================= DATA LOADING (OPTIMIZED) =================
+        // Full load: fetches profile, dashboard, and transactions in parallel on boot/login
         async function loadUserAndData() {
             if (apiMode) {
                 const token = localStorage.getItem(JWT_TOKEN_KEY);
@@ -846,15 +859,15 @@
                     return false;
                 }
                 try {
-                    const prof = await apiFetch('/api/user/profile');
+                    const [prof, dash, txs] = await Promise.all([
+                        apiFetch('/api/user/profile'),
+                        apiFetch(`/api/dashboard?month=${currentMonth}`),
+                        apiFetch(`/api/transactions?month=${currentMonth}`)
+                    ]);
                     currentUser = prof.user;
                     userCategories = prof.categories.map(c => ({
                         id: c.id, name: c.name, type: c.type, icon: c.icon, colorHex: c.color_hex
                     }));
-                    const [dash, txs] = await Promise.all([
-                        apiFetch(`/api/dashboard?month=${currentMonth}`),
-                        apiFetch(`/api/transactions?month=${currentMonth}`)
-                    ]);
                     dashboardData = dash;
                     monthTransactions = txs.transactions || [];
                     return true;
@@ -871,6 +884,20 @@
                 }
                 computeLocalMonthData();
                 return true;
+            }
+        }
+
+        // Fast refresh: skips /api/user/profile when only transactions or budgets changed
+        async function refreshMonthData() {
+            if (apiMode) {
+                const [dash, txs] = await Promise.all([
+                    apiFetch(`/api/dashboard?month=${currentMonth}`),
+                    apiFetch(`/api/transactions?month=${currentMonth}`)
+                ]);
+                dashboardData = dash;
+                monthTransactions = txs.transactions || [];
+            } else {
+                computeLocalMonthData();
             }
         }
 
@@ -1091,15 +1118,15 @@
         document.getElementById('quickEditBudgetBtn').addEventListener('click', () => switchTab('budgets'));
         document.getElementById('viewAllHistoryBtn').addEventListener('click', () => switchTab('history'));
 
-        // Month navigation
+        // Month navigation (fast refresh without refetching profile)
         document.getElementById('prevMonthBtn').addEventListener('click', async () => {
             currentMonth = shiftMonth(currentMonth, -1);
-            await loadUserAndData();
+            await refreshMonthData();
             renderAll();
         });
         document.getElementById('nextMonthBtn').addEventListener('click', async () => {
             currentMonth = shiftMonth(currentMonth, 1);
-            await loadUserAndData();
+            await refreshMonthData();
             renderAll();
         });
 
@@ -1169,6 +1196,7 @@
 
         document.getElementById('addTxForm').addEventListener('submit', async (e) => {
             e.preventDefault();
+            const saveBtn = document.getElementById('saveTxBtn');
             const amount = Number(document.getElementById('txAmountInput').value);
             const categoryId = document.getElementById('txCategorySelect').value;
             const date = document.getElementById('txDateInput').value;
@@ -1176,6 +1204,7 @@
 
             if (!amount || amount <= 0) return;
 
+            setBtnLoading(saveBtn, true, 'Saving...');
             try {
                 if (apiMode) {
                     await apiFetch('/api/transactions', {
@@ -1202,11 +1231,13 @@
                 if (date && date.slice(0, 7) !== currentMonth) {
                     currentMonth = date.slice(0, 7);
                 }
-                await loadUserAndData();
+                await refreshMonthData();
                 renderAll();
                 showToast(txModalType === 'expense' ? 'Spend logged!' : 'Income added!');
             } catch (err) {
                 showToast(err.message);
+            } finally {
+                setBtnLoading(saveBtn, false);
             }
         });
 
@@ -1221,7 +1252,7 @@
                         u.transactions = (u.transactions || []).filter(t => t.id !== id);
                     });
                 }
-                await loadUserAndData();
+                await refreshMonthData();
                 renderAll();
                 showToast('Transaction deleted');
             } catch (err) {
@@ -1232,22 +1263,28 @@
         // ================= BUDGET & PROFILE UPDATES =================
         document.getElementById('monthlySettingsForm').addEventListener('submit', async (e) => {
             e.preventDefault();
+            const saveBtn = document.getElementById('saveMonthlySettingsBtn');
             const monthlySalary = Number(document.getElementById('inputMonthlySalary').value) || 0;
             const overallBudget = Number(document.getElementById('inputOverallBudget').value) || 0;
             const currencyCode = document.getElementById('inputCurrency').value;
 
+            setBtnLoading(saveBtn, true, 'Saving...');
             try {
                 if (apiMode) {
-                    await Promise.all([
+                    const calls = [
                         apiFetch('/api/budgets', {
                             method: 'PUT',
                             body: JSON.stringify({ month: currentMonth, monthlySalary, overallBudget })
-                        }),
-                        apiFetch('/api/user/profile', {
+                        })
+                    ];
+                    if (currencyCode !== currentUser.currency_code) {
+                        calls.push(apiFetch('/api/user/profile', {
                             method: 'PUT',
                             body: JSON.stringify({ currencyCode })
-                        })
-                    ]);
+                        }));
+                        currentUser.currency_code = currencyCode;
+                    }
+                    await Promise.all(calls);
                 } else {
                     updateActiveLocalUser(u => {
                         u.currency_code = currencyCode;
@@ -1257,16 +1294,19 @@
                         u.budgets[currentMonth].overallBudget = overallBudget;
                     });
                 }
-                await loadUserAndData();
+                await refreshMonthData();
                 renderAll();
                 showToast('Monthly settings saved!');
             } catch (err) {
                 showToast(err.message);
+            } finally {
+                setBtnLoading(saveBtn, false);
             }
         });
 
         document.getElementById('categoryBudgetsForm').addEventListener('submit', async (e) => {
             e.preventDefault();
+            const saveBtn = document.getElementById('saveCategoryLimitsBtn');
             const inputs = document.querySelectorAll('[data-cat-limit-id]');
             const categoryLimits = [];
             inputs.forEach(inp => {
@@ -1276,6 +1316,7 @@
                 });
             });
 
+            setBtnLoading(saveBtn, true, 'Saving...');
             try {
                 if (apiMode) {
                     await apiFetch('/api/budgets', {
@@ -1292,30 +1333,35 @@
                         });
                     });
                 }
-                await loadUserAndData();
+                await refreshMonthData();
                 renderAll();
                 showToast('Category limits saved!');
             } catch (err) {
                 showToast(err.message);
+            } finally {
+                setBtnLoading(saveBtn, false);
             }
         });
 
         document.getElementById('editProfileForm').addEventListener('submit', async (e) => {
             e.preventDefault();
+            const saveBtn = document.getElementById('saveProfileBtn');
             const fullName = document.getElementById('profNameInput').value.trim();
             const email = document.getElementById('profEmailInput').value.trim();
             const defaultMonthlySalary = Number(document.getElementById('profSalaryInput').value) || 0;
             const newPassword = document.getElementById('profPasswordInput').value;
 
+            setBtnLoading(saveBtn, true, 'Updating...');
             try {
                 if (apiMode) {
-                    await apiFetch('/api/user/profile', {
+                    const updated = await apiFetch('/api/user/profile', {
                         method: 'PUT',
                         body: JSON.stringify({
                             fullName, email, defaultMonthlySalary,
                             ...(newPassword ? { newPassword } : {})
                         })
                     });
+                    currentUser = updated.user;
                 } else {
                     updateActiveLocalUser(u => {
                         u.full_name = fullName;
@@ -1324,11 +1370,13 @@
                         if (newPassword && newPassword.length >= 4) u.password = newPassword;
                     });
                 }
-                await loadUserAndData();
+                await refreshMonthData();
                 renderAll();
                 showToast('Profile updated!');
             } catch (err) {
                 showToast(err.message);
+            } finally {
+                setBtnLoading(saveBtn, false);
             }
         });
 
@@ -1367,7 +1415,7 @@
                         u.budgets = {};
                     });
                 }
-                await loadUserAndData();
+                await refreshMonthData();
                 renderAll();
                 showToast('All data cleared.');
             } catch (err) {
@@ -1419,6 +1467,7 @@
 
         document.getElementById('authForm').addEventListener('submit', async (e) => {
             e.preventDefault();
+            const submitBtn = document.getElementById('authSubmitBtn');
             const errEl = document.getElementById('authErrorMsg');
             errEl.classList.add('hidden');
 
@@ -1427,6 +1476,7 @@
             const password = document.getElementById('authPasswordInput').value;
             const defaultMonthlySalary = Number(document.getElementById('authSalaryInput').value) || 0;
 
+            setBtnLoading(submitBtn, true, authMode === 'signup' ? 'Creating...' : 'Logging in...');
             try {
                 if (apiMode) {
                     const endpoint = authMode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
@@ -1465,6 +1515,8 @@
             } catch (err) {
                 errEl.textContent = err.message;
                 errEl.classList.remove('hidden');
+            } finally {
+                setBtnLoading(submitBtn, false);
             }
         });
 

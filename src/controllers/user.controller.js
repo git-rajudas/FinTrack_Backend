@@ -3,16 +3,18 @@ const { pool } = require('../config/db');
 
 async function getProfile(req, res, next) {
     try {
-        const userRes = await pool.query(
-            `SELECT id, full_name, email, default_monthly_salary, currency_code, created_at
-             FROM users WHERE id = $1`,
-            [req.userId]
-        );
-        const catRes = await pool.query(
-            `SELECT id, name, type, icon, color_hex
-             FROM categories WHERE user_id = $1 ORDER BY name ASC`,
-            [req.userId]
-        );
+        const [userRes, catRes] = await Promise.all([
+            pool.query(
+                `SELECT id, full_name, email, default_monthly_salary, currency_code, created_at
+                 FROM users WHERE id = $1`,
+                [req.userId]
+            ),
+            pool.query(
+                `SELECT id, name, type, icon, color_hex
+                 FROM categories WHERE user_id = $1 ORDER BY name ASC`,
+                [req.userId]
+            )
+        ]);
         res.json({ user: userRes.rows[0], categories: catRes.rows });
     } catch (err) {
         next(err);
